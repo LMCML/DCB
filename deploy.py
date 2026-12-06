@@ -44,7 +44,7 @@ def deploy_init(url, token, activity_level):
     if activity_level == "high":
         chat_interval = (300, 450)
     else:
-        chat_interval = (900, 1200)
+        chat_interval = (1800, 7200)
     log_path = Path(f"logs/{NAME}console.log")
     log_path.parent.mkdir(parents=True, exist_ok=True)
     logger.remove()

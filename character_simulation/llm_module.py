@@ -198,7 +198,7 @@ def web_search_function(term):
         result = ans.json()["results"]
         if not result:
             return "搜索无结果"
-        return "\n\n".join(f"[{r.get('title')}]{r.get('summary')}" for r in result)
+        return "\n\n".join(f"[{r.get('title')}]({r.get('url')}):{r.get('summary')}'" for r in result)
     else:
         logger.error("搜索失败")
         return "搜索失败"
