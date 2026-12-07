@@ -136,7 +136,6 @@ def treating_new_mes_function(mes):
                         img_io = img_io.convert("RGBA")
                         img_png = io.BytesIO()
                         img_io.save(img_png, format="PNG", optimize=True)
-                        # logger.info("图片格式统一化")
                         img_b64 = base64.b64encode(img_png.getvalue()).decode("utf-8")
                         a_total_message = {
                             "type": "image_url",

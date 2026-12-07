@@ -5,7 +5,7 @@ import requests
 import random
 from datetime import datetime
 from pathlib import Path
-from openai import AsyncOpenAI
+from openai import OpenAI, AsyncOpenAI
 from loguru import logger
 
 from data_treating import route_module
@@ -19,10 +19,12 @@ TARGET_TYPE = ""
 TARGET_ID = 0
 SYSTEM_CONTENT = ""
 
-client = None
+client_sync = None
+client_async = None
 def client_init():
-    global client
-    client = AsyncOpenAI(api_key=KEY, base_url="https://api.deepseek.com")
+    global client_sync, client_async
+    client_sync = OpenAI(api_key=KEY, base_url="https://api.deepseek.com")
+    client_async = AsyncOpenAI(api_key=KEY, base_url="https://api.deepseek.com")
 
 history = []
 history_for_local = []
@@ -189,21 +191,85 @@ def web_search_function(term):
                 "query": term,
                 "count": 25
             },
-            timeout=30
+            timeout=60
         )
     except Exception as e:
         logger.error(f"搜索请求错误{e}")
         return "搜索请求错误"
     if ans.status_code == 200:
-        result = ans.json()["results"]
+        try:
+            result = ans.json().get("results")
+        except Exception as e:
+            logger.error(f"搜索数据解析失败{e}")
+            return "搜索数据解析失败"
         if not result:
             return "搜索无结果"
         return "\n\n".join(f"[{r.get('title')}]({r.get('url')}):{r.get('summary')}'" for r in result)
     else:
-        logger.error("搜索失败")
+        logger.error(f"搜索失败{ans}")
         return "搜索失败"
 async def web_search(term):
     return await asyncio.to_thread(web_search_function, term)
+
+def web_fetch_function(url, compress):
+    try:
+        logger.info("尝试创建抓取请求")
+        ans = requests.post(
+            "https://api.deepseek.com/v1/tools/fetch",
+            headers={"Authorization": f"Bearer {KEY}"},
+            json={"url": url},
+            timeout=60
+        )
+    except Exception as e:
+        logger.error(f"抓取请求错误{e}")
+        return "抓取请求错误"
+    if ans.status_code == 200:
+        try:
+            result = ans.json()
+        except Exception as e:
+            logger.error(f"抓取数据解析失败{e}")
+            return "抓取数据解析失败"
+        if not result.get('content'):
+            return "抓取无结果"
+        if compress:
+            try:
+                if len(str(result.get('content'))) < 10000:
+                    logger.info("短内容不压缩")
+                    return f"(内容短，返回原内容)[{result.get('title')}]:{result.get('content')}"
+                logger.info("尝试对抓取内容进行压缩")
+                processing = [{
+                    "role": "system",
+                    "content": "你要对抓取得到的网页内容进行面向语言模型的摘要提炼，摘要的目标长度为10000字以内。网页中的内容过长时会被截断。"
+                }]
+                if len(str(result.get('content'))) < 100000:
+                    processing.append({
+                        "role": "user",
+                        "content": f"[{result.get('title')}]:{result.get('content')}"
+                    })
+                else:
+                    logger.info("发生抓取内容截断")
+                    processing.append({
+                        "role": "user",
+                        "content": f"[{result.get('title')}]:{result.get('content')[:100000]}(内容过长被截断)"
+                    })
+                answer = client_sync.chat.completions.create(model="deepseek-flash", messages=processing, timeout=120)
+                return answer.choices[0].message.content
+            except Exception as e:
+                logger.error(f"对抓取内容压缩失败{e}")
+                if len(str(result.get('content'))) < 100000:
+                    return f"(压缩失败，返回原内容)[{result.get('title')}]:{result.get('content')}"
+                logger.info("发生抓取内容截断")
+                return f"(压缩失败，返回原内容)[{result.get('title')}]:{result.get('content')[:100000]}(内容过长被截断)"
+        else:
+            if len(str(result.get('content'))) < 100000:
+                return f"[{result.get('title')}]:{result.get('content')}"
+            logger.info("发生抓取内容截断")
+            return f"[{result.get('title')}]:{result.get('content')[:100000]}(内容过长被截断)"
+    else:
+        logger.error(f"抓取无效{ans}")
+        return "抓取无效"
+async def web_fetch(url, compress=True):
+    return await asyncio.to_thread(web_fetch_function, url, compress)
 
 def expression_send(ex_type):
     logger.info("调用表情工具")
@@ -297,6 +363,27 @@ tools = [{
     }
 },
 {
+    "type": "function",
+    "function": {
+        "name": "web_fetch",
+        "description": "在需要时进行联网并获取链接中的内容。",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "url": {
+                    "type": "string",
+                    "description": "需要打开的链接。"
+                },
+                "compress": {
+                    "type": "boolean",
+                    "description": "是否将获取的目标链接中的内容进行压缩、摘要提取，若无被特意要求为“获取全部内容”则默认选是。"
+                }
+            },
+            "required": ["url", "compress"]
+        }
+    }
+},
+{
     "type":"function",
     "function":{
         "name": "expression_send",
@@ -330,7 +417,7 @@ async def completions_created(user_content, user_content_without_image):
     })
     while True:
         try:
-            answer = await asyncio.wait_for(client.chat.completions.create(model="deepseek-flash", messages=history_cache, tools=tools, timeout=30), timeout=60)
+            answer = await asyncio.wait_for(client_async.chat.completions.create(model="deepseek-flash", messages=history_cache, tools=tools, timeout=30), timeout=60)
             if not answer.choices[0].message.tool_calls:
                 history_cache.append({
                     "role": "assistant",
@@ -366,7 +453,20 @@ async def completions_created(user_content, user_content_without_image):
                         history_for_local_cache.append({
                             "role": "tool",
                             "tool_call_id": t.get("id"),
-                            "content": f"搜索了{argument}"
+                        git     "content": f"搜索了{argument}"
+                        })
+                    elif t.get("function", {}).get("name") == "web_fetch":
+                        argument = json.loads(t.get("function", {}).get("arguments"))
+                        tool_result = await web_fetch(argument.get("url"), argument.get("compress"))
+                        history_cache.append({
+                            "role": "tool",
+                            "tool_call_id": t.get("id"),
+                            "content": tool_result
+                        })
+                        history_for_local_cache.append({
+                            "role": "tool",
+                            "tool_call_id": t.get("id"),
+                            "content": f"抓取了{argument.get("url")}，内容压缩为{argument.get("compress")}"
                         })
                     elif t.get("function", {}).get("name") == "expression_send":
                         argument = json.loads(t.get("function", {}).get("arguments")).get("ex_type")
