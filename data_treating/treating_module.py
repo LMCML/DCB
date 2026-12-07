@@ -87,7 +87,7 @@ def treating_new_mes_function(mes):
                     try:
                         if m.get("data", {}).get("file_size") is not None and int(m.get("data", {}).get("file_size")) > 36000000:
                             try:
-                                with open("data_treating/placeholder/Imagetoolargedownloadrejected", "rb") as i:
+                                with open("data_treating/placeholder/imagetoolargedownloadrejected", "rb") as i:
                                     img_b64 = base64.b64encode(i.read()).decode("utf-8")
                                     a_total_message = {
                                         "type": "image_url",

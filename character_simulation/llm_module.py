@@ -453,7 +453,7 @@ async def completions_created(user_content, user_content_without_image):
                         history_for_local_cache.append({
                             "role": "tool",
                             "tool_call_id": t.get("id"),
-                        git     "content": f"搜索了{argument}"
+                            "content": f"搜索了{argument}"
                         })
                     elif t.get("function", {}).get("name") == "web_fetch":
                         argument = json.loads(t.get("function", {}).get("arguments"))
