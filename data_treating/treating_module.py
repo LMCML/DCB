@@ -42,48 +42,11 @@ def treating_new_mes_function(mes):
                 if m.get("type") == "text":
                     user_message = f"{user_message}{m.get('data', {}).get('text')}"
                 elif m.get("type") == "image":
+                    image_received_id = llm_module.get_image_received_id()
                     if m.get("data", {}).get("summary") == "[动画表情]":
-                        user_message = f"{user_message}[动画表情]"
+                        user_message = f"{user_message}[动画表情{image_received_id}]"
                     else:
-                        user_message = f"{user_message}[图片]"
-                elif m.get("type") == "face":
-                    user_message = f"{user_message}[QQ表情{face_dictionary.get_face(m.get('data', {}).get('id'))}]"
-                elif m.get("type") == "at":
-                    user_message = f"{user_message}[@{m.get('data', {}).get('qq')}]"
-                    if str(m.get('data', {}).get('qq')) == str(BOT_ID):
-                        reply_soon = True
-                elif m.get("type") == "reply":
-                    if sent_history.get(str(m.get('data', {}).get('id'))):
-                        user_message = f"[回复了你的消息('{sent_history.get(m.get('data', {}).get('id'))}')]{user_message}"
-                        # reply_soon = True
-                    else:
-                        user_message = f"[回复mesid{m.get('data', {}).get('id')}]{user_message}"
-            if not user_message:
-                return
-            message_combined = f"[{nickname}|{user_id}][mesid{mesid}]:['{user_message}'][{datetime.now().replace(microsecond=0)}]"
-            route_result = route_module.communicatee_route(message_combined)
-            if route_result == True:
-                a_total_message = {
-                    "type": "text",
-                    "text": f"[与你交流]{message_combined}"
-                }
-                reply_soon = True
-            else:
-                a_total_message = {
-                    "type": "text",
-                    "text": message_combined
-                }
-            logger.info(f"接收消息{a_total_message.get("text")}")
-            message_list.append(a_total_message)
-
-            for m in mes.get("message"):
-                if m.get("type") == "image":
-                    if m.get("data", {}).get("file"):
-                        img_format = m.get("data", {}).get("file").split(".")[-1]
-                    else:
-                        img_format = "jpeg"
-                    if img_format == "jpg":
-                        img_format = "jpeg"
+                        user_message = f"{user_message}[图片{image_received_id}]"
                     try:
                         if m.get("data", {}).get("file_size") is not None and int(m.get("data", {}).get("file_size")) > 36000000:
                             try:
@@ -141,7 +104,8 @@ def treating_new_mes_function(mes):
                             "type": "image_url",
                             "image_url": {"url": f"data:image/png;base64,{img_b64}"}
                         }
-                        logger.info(f"接收图片{img_format}")
+                        logger.info(f"接收图片{image_received_id}")
+                        llm_module.append_to_image_received_list(image_received_id, img_png)
                         message_list.append(a_total_message)
                     except Exception as e:
                         logger.error(f"图片格式转换失败{e}")
@@ -158,6 +122,40 @@ def treating_new_mes_function(mes):
                         except Exception as e:
                             logger.error(f"接收图片下载失败报错占位符失败{e}")
                             continue
+                elif m.get("type") == "face":
+                    user_message = f"{user_message}[QQ表情{face_dictionary.get_face(m.get('data', {}).get('id'))}]"
+                elif m.get("type") == "at":
+                    user_message = f"{user_message}[@{m.get('data', {}).get('qq')}]"
+                    if str(m.get('data', {}).get('qq')) == str(BOT_ID):
+                        reply_soon = True
+                elif m.get("type") == "reply":
+                    if sent_history.get(str(m.get('data', {}).get('id'))):
+                        user_message = f"[回复了你的消息('{sent_history.get(m.get('data', {}).get('id'))}')]{user_message}"
+                        # reply_soon = True
+                    else:
+                        user_message = f"[回复mesid{m.get('data', {}).get('id')}]{user_message}"
+            if not user_message:
+                return
+
+            message_combined = f"[{nickname}|{user_id}][mesid{mesid}]:['{user_message}'][{datetime.now().replace(microsecond=0)}]"
+            route_result = route_module.communicatee_route(message_combined)
+            if route_result == True:
+                a_total_message = {
+                    "type": "text",
+                    "text": f"[与你交流]{message_combined}"
+                }
+                reply_soon = True
+            else:
+                a_total_message = {
+                    "type": "text",
+                    "text": message_combined
+                }
+            logger.info(f"接收消息{a_total_message.get("text")}")
+            message_list.append(a_total_message)
+
+            # for m in mes.get("message"):
+            #     if m.get("type") == "image":
+                    
     return reply_soon
 async def treating_new_mes(mes):
     async with treat_lock:
@@ -195,7 +193,6 @@ async def create_request_to_llm():
             if not user_message:
                 return
 
-        logger.info("对话请求创建")
         # print(user_message)
         user_message_without_image = copy.deepcopy(user_message)
         for i in user_message_without_image:
