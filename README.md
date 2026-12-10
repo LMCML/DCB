@@ -1,6 +1,6 @@
 # 使用说明
 
-使用该程序需要websocket连接NapCat服务器，需要DeepSeek的API Key。  
+使用该程序需要websocket连接NapCat服务器，需要DeepSeek的API Key。可以配置一个百度智能云的API Key，若不配置也可以使用库封装的反向图片搜索功能。  
 管理员账号在QQ发送指令消息：'\`zs'为保存并关闭程序，'\`cd'为保存历史记录至本地，'\`hf'为强制立刻回复，'\`ys'为压缩本地历史记录。  
 
 # 本项目使用以下内容
@@ -32,3 +32,7 @@ https://www.apache.org/licenses/LICENSE-2.0
 Pillow - HPND  
 Copyright (c) 2010-2024 by Jeffrey A. Clark and contributors  
 https://github.com/python-pillow/Pillow/blob/main/LICENSE  
+
+PicImageSearch - MIT  
+Copyright (c) kitUIN  
+https://opensource.org/licenses/MIT  
